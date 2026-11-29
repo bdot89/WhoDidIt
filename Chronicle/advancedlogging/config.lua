@@ -309,7 +309,25 @@ function ChronicleLog:CreateOptionsPanel()
     local npVerText = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     npVerText:SetPoint("LEFT", npVerLabel, "RIGHT", 5, 0)
     panel.npVerText = npVerText
-    
+
+    yLeft = yLeft - 14
+
+    local caVerLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    caVerLabel:SetPoint("TOPLEFT", leftCol, yLeft)
+    caVerLabel:SetText("ClassicAPI:")
+    local caVerText = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    caVerText:SetPoint("LEFT", caVerLabel, "RIGHT", 5, 0)
+    panel.caVerText = caVerText
+
+    yLeft = yLeft - 14
+
+    local swVerLabel = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    swVerLabel:SetPoint("TOPLEFT", leftCol, yLeft)
+    swVerLabel:SetText("SuperWoW:")
+    local swVerText = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    swVerText:SetPoint("LEFT", swVerLabel, "RIGHT", 5, 0)
+    panel.swVerText = swVerText
+
     yLeft = yLeft - 22
     
     -- =========================================================================
@@ -335,6 +353,7 @@ function ChronicleLog:CreateOptionsPanel()
     getglobal(defaultRangeSlider:GetName() .. "High"):SetText("200")
     getglobal(defaultRangeSlider:GetName() .. "Text"):SetText("Default: 40")
     defaultRangeSlider:SetScript("OnValueChanged", function()
+        if ChronicleLog.refreshingRangeSliders then return end
         local value = math.floor(this:GetValue())
         ChronicleLog:SetSetting("rangeDefault", value)
         getglobal(this:GetName() .. "Text"):SetText("Default: " .. value)
@@ -353,6 +372,7 @@ function ChronicleLog:CreateOptionsPanel()
     getglobal(dungeonRangeSlider:GetName() .. "High"):SetText("200")
     getglobal(dungeonRangeSlider:GetName() .. "Text"):SetText("Dungeon: 100")
     dungeonRangeSlider:SetScript("OnValueChanged", function()
+        if ChronicleLog.refreshingRangeSliders then return end
         local value = math.floor(this:GetValue())
         ChronicleLog:SetSetting("rangeDungeon", value)
         getglobal(this:GetName() .. "Text"):SetText("Dungeon: " .. value)
@@ -371,6 +391,7 @@ function ChronicleLog:CreateOptionsPanel()
     getglobal(raidRangeSlider:GetName() .. "High"):SetText("200")
     getglobal(raidRangeSlider:GetName() .. "Text"):SetText("Raid: 150")
     raidRangeSlider:SetScript("OnValueChanged", function()
+        if ChronicleLog.refreshingRangeSliders then return end
         local value = math.floor(this:GetValue())
         ChronicleLog:SetSetting("rangeRaid", value)
         getglobal(this:GetName() .. "Text"):SetText("Raid: " .. value)
@@ -547,9 +568,23 @@ end
 -- Log Management Functions
 -- =============================================================================
 
+-- Shared boundary for Delete, Archive, and Sidekick upload. No disk I/O here.
+function ChronicleLog:ResetLogSession()
+    self.pendingFlush = nil
+    self:ClearBuffer()
+    self:PurgeUnits()
+    self:PurgeTalentCache()
+    self:ResetRaidGroupCapture()
+    self:ScheduleRaidGroupCapture(0, "LOG_RESET", true)
+    if ChronicleUrsol then ChronicleUrsol:Reset() end
+    ChronicleCompanionCharDB.lastInstanceIds = {}
+    self:WriteZoneInfo(true)
+end
+
 --- Archives current logs to a backup file with the given suffix, then clears logs.
 --- @param suffix string - suffix for the backup filename (e.g. "backup" or a user-entered label)
 function ChronicleLog:ArchiveLogs(suffix)
+    self:FinishPendingFlush()
     local currentFile = self:GetLogFilename()
     local timestamp = time()
     -- Derive backup name from the current filename (respects includeRealmInFilename)
@@ -565,10 +600,7 @@ function ChronicleLog:ArchiveLogs(suffix)
 
     ChronicleFile:WriteFile(newFile, existing .. bufferContent)
     ChronicleFile:WriteFile(currentFile, "")
-    self:ClearBuffer()
-    self:PurgeUnits()
-    ChronicleCompanionCharDB.lastInstanceIds = {}
-    self:WriteZoneInfo(true)
+    self:ResetLogSession()
     Chronicle:Print("Archived logs to: " .. newFile)
     self:RefreshOptionsPanel()
     return newFile
@@ -576,13 +608,10 @@ end
 
 --- Deletes all current logs (disk and memory).
 function ChronicleLog:DeleteLogs()
+    self.pendingFlush = nil
     local filename = self:GetLogFilename()
     ChronicleFile:WriteFile(filename, "")
-    self:ClearBuffer()
-    self:PurgeUnits()
-    self:PurgeTalentCache()
-    ChronicleCompanionCharDB.lastInstanceIds = {}
-    self:WriteZoneInfo(true)
+    self:ResetLogSession()
     Chronicle:Print("Deleted all logs: " .. filename)
     self:RefreshOptionsPanel()
 end
@@ -667,6 +696,20 @@ function ChronicleLog:RefreshOptionsPanel()
     panel.addonVerText:SetText("|cff" .. addonColor .. addonVer .. "|r")
     local npVer, npColor = self:CheckVersion("nampower")
     panel.npVerText:SetText("|cff" .. npColor .. npVer .. "|r")
+    -- optional mods: green when loaded, grey otherwise
+    local caVer = Chronicle_ClassicAPIVersion()
+    if caVer == "" then
+        panel.caVerText:SetText("|cff808080Not loaded|r")
+    elseif caVer == "unknown" then
+        panel.caVerText:SetText("|cffffff00loaded, version unknown|r")
+    else
+        panel.caVerText:SetText("|cff00ff00" .. caVer .. "|r")
+    end
+    if SUPERWOW_VERSION then
+        panel.swVerText:SetText("|cff00ff00" .. tostring(SUPERWOW_VERSION) .. "|r")
+    else
+        panel.swVerText:SetText("|cff808080Not loaded|r")
+    end
     
     panel.autoRaidCheck:SetChecked(self:GetSetting("autoEnableInRaid"))
     panel.autoDungeonCheck:SetChecked(self:GetSetting("autoEnableInDungeon"))
@@ -687,9 +730,16 @@ function ChronicleLog:RefreshOptionsPanel()
         panel.reminderDesc:SetText("(disabled when auto-enable is on)")
     end
     
+    -- Native SetValue can fire OnValueChanged during a programmatic refresh.
+    -- Do not let those callbacks recursively refresh the entire options window.
+    self.refreshingRangeSliders = true
     panel.defaultRangeSlider:SetValue(self:GetSetting("rangeDefault"))
     panel.dungeonRangeSlider:SetValue(self:GetSetting("rangeDungeon"))
     panel.raidRangeSlider:SetValue(self:GetSetting("rangeRaid"))
+    self.refreshingRangeSliders = nil
+    getglobal(panel.defaultRangeSlider:GetName() .. "Text"):SetText("Default: " .. self:GetSetting("rangeDefault"))
+    getglobal(panel.dungeonRangeSlider:GetName() .. "Text"):SetText("Dungeon: " .. self:GetSetting("rangeDungeon"))
+    getglobal(panel.raidRangeSlider:GetName() .. "Text"):SetText("Raid: " .. self:GetSetting("rangeRaid"))
     
     local chatFrameIndex = self:GetSetting("debugChatFrame")
     UIDropDownMenu_SetSelectedValue(panel.debugChatDropdown, chatFrameIndex)

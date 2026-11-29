@@ -63,14 +63,14 @@ $EmbedToc   = Join-Path $AddonDir "WhoDidIt.toc"
 $EmbedBinds = Join-Path $AddonDir "Bindings.xml"
 $EmbedUtf8  = New-Object Text.UTF8Encoding $false
 # not needed in game: tests, docs, editor files, the other client's libraries
-$EmbedSkip  = @("tests", "test", "examples", "docs", ".github", ".gitignore", ".idea", ".vscode", ".luarc.json",
+$EmbedSkip  = @("tests", "test", "tools", "examples", "docs", ".github", ".gitignore", ".idea", ".vscode", ".luarc.json",
                 ".editorconfig", "bcc", "globaldefs.lua", "screenshots", "dev")
 
 $EmbedSpecs = @{
     Chronicle = @{
         Name = "Chronicle logger"; Key = "CHRON"; Addon = "ChronicleCompanion"; Dest = "Chronicle"
         Repo = "Emyrk/ChronicleCompanion"; Ref = "branch"; Branch = "main"; SubDir = ""
-        Pin = "b367dfe17d1183a43552d3985cad6362c7051457"; PinLabel = "0.38"
+        Pin = "137b9e21eb8c523fa236b13a6da29ef462c5518e"; PinLabel = "1.1"
         VersionFn = "WDI_ChronVersion"; EqualsName = $true; Bindings = $false
         Begin = "# >>> Chronicle files (generated)"; End = "# <<< Chronicle files"
         # any use of its own name left over would break once it runs inside WhoDidIt

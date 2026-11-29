@@ -88,6 +88,8 @@ function Chronicle:HandleSlashCommand(msg)
 		else
 			self:Print("No lines to save.")
 		end
+	elseif cmd == "upload" then
+		ChronicleSidekick:ConfirmUpload()
 	elseif cmd == "delete" then
 		StaticPopup_Show("CHRONICLELOG_CLEAR_CONFIRM")
 	elseif cmd == "ids" then
@@ -132,6 +134,8 @@ function Chronicle:HandleSlashCommand(msg)
 		else
 			self:Print("Minimap icon hidden. Type /chronicle minimap to show it again.")
 		end
+	elseif cmd == "ursol" then
+		ChronicleUrsol:Slash(parts[2], parts[3])
 	else
 		ChronicleLog:OpenOptionsPanel()
 	end
@@ -141,11 +145,13 @@ function Chronicle:ShowHelp()
 	self:Print("=== Chronicle Commands ===")
 	self:Print("/chronicle log [1|0|true|false] - Toggle or set logging on/off")
 	self:Print("/chronicle save - Save logs to disk")
+	self:Print("/chronicle upload - Confirm archive and upload via Sidekick")
 	self:Print("/chronicle delete - Delete all logs (disk and memory)")
 	self:Print("/chronicle version - Show addon version")
 	self:Print("/chronicle config - Open options panel")
 	self:Print("/chronicle ids - Show saved instance IDs")
 	self:Print("/chronicle inspect <name> - Force talent inspection of a player")
+	self:Print("/chronicle ursol [setting] [value] - Extra events (unitState, position, target, combat, marks, threat)")
 	self:Print("/chronicle minimap - Toggle minimap icon visibility")
 	self:Print("/chronicle realm [1|0|true|false] - Toggle or set per-realm log file separation")
 	self:Print("/chronicle help - Show this help")
