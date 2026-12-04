@@ -31,6 +31,32 @@
 -- yes / no (Logs.lua asks once), not this.
 WDI_CHRON_SKIP = IsAddOnLoaded("ChronicleCompanion") and true or nil
 
+-- nampower 5 removed six event CVars (since 4.5.0 registering the event
+-- switches it on) and GetCVar / SetCVar on those names now raise an error.
+-- Chronicle's ChronicleLog:Enable still sets them, so calls on those six
+-- names can't fail any more: SetCVar does nothing, GetCVar answers "1".
+-- Every other CVar, and nampower 4.x, behave exactly as before. pfUI Octo
+-- and OctoRank carry the same lines (whichever loads first puts it in).
+if not NP_CVAR_SHIM and GetCVar and SetCVar then
+	NP_CVAR_SHIM = true
+	local gone = { NP_EnableAuraCastEvents = true, NP_EnableAutoAttackEvents = true, NP_EnableSpellStartEvents = true,
+		NP_EnableSpellGoEvents = true, NP_EnableSpellHealEvents = true, NP_EnableSpellEnergizeEvents = true }
+	local get, set = GetCVar, SetCVar
+	GetCVar = function(name)
+		if name and gone[name] then
+			local ok, v = pcall(get, name)
+			if ok then return v end
+			return "1"
+		end
+		return get(name)
+	end
+	SetCVar = function(name, value, extra)
+		if name and gone[name] then pcall(set, name, value) return end
+		if extra ~= nil then return set(name, value, extra) end
+		return set(name, value)
+	end
+end
+
 -- Both declare Chronicle's saved variables; while the separate addon runs,
 -- give it its own tables back once WhoDidIt's saved copies have loaded.
 local standaloneDB, standaloneCharDB = WDI_CHRON_SKIP and ChronicleCompanionDB, WDI_CHRON_SKIP and ChronicleCompanionCharDB
