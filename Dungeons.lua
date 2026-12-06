@@ -476,6 +476,9 @@ local function bossDied(name)
 	settle()
 	local r = R:Current()
 	if not r or r.zone ~= dungeonZone() then return end
+	-- (6 Dec 2026, Lobo, BRD alone: "Lord Incendius died twice" after one kill) one death can come as two lines ("X
+	-- dies.", "You have slain X!"): a second death within 3 minutes of the first is the same kill, not a new instance
+	if r.k[name] and (time() - r.at) - r.k[name] < 180 then return end
 	if r.k[name] then
 		-- the same boss twice: a new instance. The time starts again at the next zone-in.
 		setCur(nil)
