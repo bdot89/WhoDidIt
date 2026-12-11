@@ -547,13 +547,20 @@ Every mob has a fixed GUID, so a pack is a list of mobs and the mark each one ge
 
 **Marking a pack**
 
-- Hold **Shift + Ctrl** (or **Shift + Alt**) and move the mouse over a mob to mark its whole pack.
+- Hold **Shift + Ctrl** (or **Shift + Alt**) with the mouse over a mob to mark its whole pack. It doesn't matter which
+  comes first, the keys or the mouse.
 - Or press a key, or click **Mark target's pack** (the mob under your mouse, else your target).
 - **Keys** (the line at the top of the Auto Marker list): click an action, then press the key you want for it (with
   Shift / Ctrl / Alt if you like; Esc cancels, Backspace removes the key). The same page switches what you hold for
   mouseover marking: Shift + Ctrl (or Alt), Ctrl, Alt or Ctrl + Alt.
-- **Mark next pack** works through the zone's packs in route order. **Clear marks** removes them all.
+- **Mark next pack** works through the zone's packs in route order and skips the ones that aren't here. Without saved
+  packs it marks the closest unmarked pack. **Clear marks** removes them all.
 - Raid lead and assists mark for everyone. Otherwise the marks are only visible to you (SuperWoW local marks), and you can mark solo too.
+
+**Every 5-man, with nothing to set up.** Where no pack is saved, WhoDidIt looks at the mobs themselves: the enemies
+standing within 12 yards of each other are the pack (in a fight: the ones fighting near it), up to eight. Healers get
+skull first, then casters, then the toughest; bosses come last, critters, totems and pets get nothing. The same goes for
+raid mobs no pack knows. `/wdi marks around off` switches it off. A mark that gets lost on the way is sent again.
 
 **Saving your own packs (quick save)**
 
@@ -596,7 +603,7 @@ can be switched off in its zone's list, and a mark someone else set is never mov
 **Keys:** Esc > Key Bindings > WhoDidIt has keys for marking the pack, marking the next pack, saving marks and clearing
 marks.
 
-**Commands:** `/wdi mark`, `/wdi marks next|clear|save [name]|add <pack>|info|type|name <mob>|on|off`. `/am` works too.
+**Commands:** `/wdi mark`, `/wdi marks next|clear|save [name]|add <pack>|info|type|name <mob>|around on/off|on|off`. `/am` works too.
 
 **Coming from AutoMarker?** If it's still installed, WhoDidIt stands by (AutoMarker keeps marking). Once WhoDidIt has
 its raid packs, it brings over any packs you saved with `/am add` and asks once whether to switch AutoMarker off.
@@ -617,8 +624,9 @@ anyone else's data:
    AutoMarker packs) to `CustomData\WhoDidIt_StdPacks.lua`; `tools\Publish-Packs.cmd` ships them as
    `DefaultPacks.lua`. Everyone who downloads WhoDidIt then gets them, with no helper.
 
-**Marks someone set by hand are left alone.** WhoDidIt remembers the marks it put up itself; a mob with a mark it
-didn't set keeps it, and it won't take an icon that's on another mob. Mouse-over marking (**Shift + Ctrl** over a mob)
+**Marks someone set by hand.** Smart marks never move one. Mouse-over marking leaves hand-set marks on the pack's own
+mobs, and takes icons from mobs outside the pack unless those are being fought. A key or button means "mark this pack
+now" and sets all its marks anew. Mouse-over marking (**Shift + Ctrl** over a mob)
 is off by default: switch on **Mouseover** at the bottom left of the Auto Marker tab.
 
 ## Consume check (slackers)

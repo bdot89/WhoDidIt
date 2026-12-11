@@ -97,6 +97,10 @@ World of Warcraft client 1.12.1 (TurtleWoW / OctoWoW), Lua 5.0, with SuperWoW an
   NPCList.lua (Weird Vibes) at the pin in tools/MarkDataUpdate.ps1, data only, credited in the
   file and README, not under WhoDidIt's MIT licence, removed if the author asks. Rebuild it only
   with that script from the real upstream file, never from edited copies.
+- Auto Marker engine (Marks.lua, 1.32.0): every pack goes through M:Apply (icon allocation), every mark through M:SetSure
+  (looked at again after 0.5 s, up to 4 sends). M.mine must survive the end of a fight: clearing it there made the marker
+  refuse its own old icons. No saved pack (all 5-mans) = M:PackAround reads the pack off positions (UnitPosition by GUID).
+  Names can be "Unknown" when a model loads: never match by name only once. Tests: tests\marks.lua (LuaHost).
 - The Octo launcher installs WhoDidIt from https://github.com/bdot89/WhoDidIt ("Add custom git addon"): isomorphic-git
   clones main in full into Interface\Addons\WhoDidIt (folder = repo name, WhoDidIt.toc at the root), and updates
   with checkout --force origin/main, then pull. So: never rewrite or force-push main, keep the repo name and the root

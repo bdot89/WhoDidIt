@@ -56,7 +56,7 @@ local function npcHex(guid)
 end
 M.NpcHex = npcHex
 
-local function isMob(guid) return guid and ssub(guid, 3, 3) == "F" end
+local function isMob(guid) return guid and ssub(guid, 3, 5) == "F13" end   -- (F14 is a pet)
 
 ------------------------------------------------------------------ state
 
@@ -196,12 +196,29 @@ local function buildIndex(zone)
 	return idx
 end
 
--- which pack is this mob in?  -> name, pack
+-- which pack is this mob in?  -> name, pack, the zone it's saved under
+-- The zone you're in first, then all others: a mob's GUID is its own everywhere, while the game's zone
+-- name can be late after a loading screen or another one than the pack was saved under
 function M:Find(zone, guid)
 	if not guid then return nil end
-	local idx = M.index[zone] or buildIndex(zone)
-	local name = idx[guid]
-	if name then return name, (M:Pack(zone, name)) end
+	local function look(z)
+		local name = (M.index[z] or buildIndex(z))[guid]
+		if name then return name, (M:Pack(z, name)), z end
+	end
+	local name, pack, z = look(zone)
+	if pack then return name, pack, z end
+	for other in pairs(M.builtin) do
+		if other ~= zone then
+			name, pack, z = look(other)
+			if pack then return name, pack, z end
+		end
+	end
+	for other in pairs(db().packs) do
+		if other ~= zone and not M.builtin[other] then
+			name, pack, z = look(other)
+			if pack then return name, pack, z end
+		end
+	end
 end
 
 function M:MobName(pack, guid)
@@ -232,18 +249,37 @@ function M:MarkMode()
 end
 
 -- the marks WhoDidIt put up itself (guid -> mark): any other mark was set by
--- someone (by hand, or another addon) and is left alone
+-- someone (by hand, or another addon). Kept after a fight: forgetting them made
+-- WhoDidIt take its own old marks for somebody else's and refuse to move them.
 M.mine = {}
+M.nmine = 0
+local pending = {}   -- guid -> a mark that was asked for and isn't confirmed yet
+M.pending = pending
+
+local function unitGuid(unit)
+	local ok, guid = UnitExists(unit)
+	if ok and type(guid) == "string" and guid ~= "" then return guid end
+end
 local function guidOf(unit)
-	if type(unit) == "string" and string.sub(unit, 1, 2) == "0x" then return unit end
-	local ok, g = UnitExists(unit)
-	if ok and type(g) == "string" and g ~= "" then return g end
+	if type(unit) == "string" and ssub(unit, 1, 2) == "0x" then return unit end
+	return unitGuid(unit)
+end
+
+local function remember(g, mark)
+	if not M.mine[g] then
+		M.nmine = M.nmine + 1
+		if M.nmine > 400 then   -- forget the ones that are gone
+			M.nmine = 1
+			for old in pairs(M.mine) do
+				if UnitExists(old) then M.nmine = M.nmine + 1 else M.mine[old] = nil end
+			end
+		end
+	end
+	M.mine[g] = mark
 end
 
 local warnedLocal
-function M:Set(unit, mark)
-	local g = guidOf(unit)
-	if g then M.mine[g] = (mark and mark > 0) and mark or nil end
+local function put(unit, mark)
 	if M:CanRaidMark() then
 		SetRaidTarget(unit, mark)
 		return
@@ -255,6 +291,55 @@ function M:Set(unit, mark)
 	SetRaidTarget(unit, mark, 1)   -- SuperWoW: a mark only you can see
 end
 
+function M:Set(unit, mark)
+	local g = guidOf(unit)
+	if g then
+		pending[g] = nil
+		if mark and mark > 0 then
+			remember(g, mark)
+		elseif M.mine[g] then
+			M.mine[g] = nil
+			M.nmine = M.nmine - 1
+		end
+	end
+	put(unit, mark)
+end
+
+-- the living mob that has this icon now
+local function holderOf(mark)
+	local g = unitGuid("mark" .. mark)
+	if g and UnitExists(g) and not UnitIsDead(g) then return g end
+end
+
+-- set a mark and see to it that it's really there: a mark asked of the server can get lost
+-- (several at once, lag), so it's looked at again and re-sent up to 4 times (checkPending)
+local CHECK, TRIES = 0.5, 4
+function M:SetSure(guid, mark)
+	local old, holder = GetRaidTargetIndex(guid) or 0, holderOf(mark)
+	for g, p in pairs(pending) do if p.mark == mark then pending[g] = nil end end
+	M:Set(guid, mark)
+	pending[guid] = { mark = mark, old = old, holder = holder, tries = 1, at = GetTime() + CHECK }
+end
+
+local function checkPending()
+	local now = GetTime()
+	for g, p in pairs(pending) do
+		if now >= p.at then
+			local cur = UnitExists(g) and not UnitIsDead(g) and (GetRaidTargetIndex(g) or 0)
+			local h = holderOf(p.mark)
+			if not cur or cur == p.mark or p.tries >= TRIES
+				or (cur ~= 0 and cur ~= p.old)              -- someone gave it another mark meanwhile
+				or (h and h ~= g and h ~= p.holder) then    -- or put the icon on another mob
+				pending[g] = nil
+			else
+				p.tries, p.at = p.tries + 1, now + CHECK
+				put(g, p.mark)
+			end
+		end
+	end
+end
+W:Every(0.25, function() if next(pending) then checkPending() end end)
+
 -- may WhoDidIt put this mark on this mob by itself? Not when the mob carries a
 -- mark someone else set (by hand, or another addon), and not when that icon is
 -- on another living mob someone else put it on
@@ -262,72 +347,267 @@ local function mayMark(guid, mark)
 	local cur = GetRaidTargetIndex(guid) or 0
 	if cur == mark then return false end
 	if cur > 0 and M.mine[guid] ~= cur then return false end
-	local ok, holder = UnitExists("mark" .. mark)
-	if mark > 0 and ok and holder and holder ~= guid and not UnitIsDead(holder) and M.mine[holder] ~= mark then return false end
+	local holder = mark > 0 and holderOf(mark)
+	if holder and holder ~= guid and M.mine[holder] ~= mark then return false end
 	return true
 end
 
--- every automatic mark (packs and smart rules) goes through this
+-- the smart rules' marks go through this
 function M:SetAuto(guid, mark)
-	if mayMark(guid, mark) then M:Set(guid, mark) return true end
+	if not mayMark(guid, mark) then return end
+	if mark > 0 then M:SetSure(guid, mark) else M:Set(guid, mark) end
+	return true
 end
 
--- mark every mob of a pack that's here; mark 0 clears it from pack members
-function M:MarkPack(pack)
-	local n = 0
-	for guid, mark in pairs(pack.mobs) do
-		if UnitExists(guid) and (mark == 0 or not UnitIsDead(guid)) then
-			M:SetAuto(guid, mark)
-			if mark > 0 then n = n + 1 end
+--[[ Put marks on a list of living mobs: { { g = guid, want = 1..8, 0 = no mark, 9 = the next free one }, ... }, the most
+	important first. Every mob that should have a mark gets one while there are icons left:
+	  - a mark that's right already stays, so does one somebody set by hand on a mob of this
+	    pack (unless force: a key or button says "mark this pack" and means it)
+	  - an icon on a mob outside this pack is taken over, unless that mob is being fought
+	  - a mob whose icon isn't to be had gets the next free one, skull down
+	keep: marks of WhoDidIt's own also stay as they are (packs found by looking around)
+	returns how many of them carry a mark ]]
+function M:Apply(list, force, keep)
+	local inPack, used, final = {}, {}, {}
+	for i = 1, getn(list) do inPack[list[i].g] = list[i] end
+	for mark = 1, 8 do
+		local h = holderOf(mark)
+		if h then
+			local e = inPack[h]
+			if e then
+				if not force and (keep or M.mine[h] ~= mark) then used[mark], final[h] = true, mark end
+			elseif not force and UnitAffectingCombat(h) then
+				used[mark] = true
+			end
+		end
+	end
+	for i = 1, getn(list) do
+		local e = list[i]
+		if not final[e.g] and e.want > 0 and e.want <= 8 and not used[e.want] then used[e.want], final[e.g] = true, e.want end
+	end
+	local n, free = 0, 8
+	for i = 1, getn(list) do
+		local e = list[i]
+		if not final[e.g] and e.want > 0 then
+			while free > 0 and used[free] do free = free - 1 end
+			if free > 0 then used[free], final[e.g] = true, free end
+		end
+	end
+	-- "no mark" first, and only for an icon nobody here takes over: one that moves leaves its old
+	-- mob by itself, and clearing it afterwards could take it off the new one
+	for i = 1, getn(list) do
+		local g = list[i].g
+		local cur = GetRaidTargetIndex(g) or 0
+		if not final[g] and cur > 0 and not used[cur] then M:Set(g, 0) end
+	end
+	for i = 1, getn(list) do
+		local g = list[i].g
+		if final[g] then
+			n = n + 1
+			if GetRaidTargetIndex(g) ~= final[g] then M:SetSure(g, final[g]) end
 		end
 	end
 	return n
 end
 
-local function unitGuid(unit)
-	local ok, guid = UnitExists(unit)
-	if ok and guid and guid ~= "" then return guid end
+-- mark every mob of a saved pack that's here and alive; mark 0 clears it from pack members
+function M:MarkPack(pack, force)
+	local list = {}
+	for guid, mark in pairs(pack.mobs) do
+		if UnitExists(guid) and not UnitIsDead(guid) then tinsert(list, { g = guid, want = tonumber(mark) or 0 }) end
+	end
+	tsort(list, function(a, b) if a.want ~= b.want then return a.want > b.want end return a.g < b.g end)
+	return M:Apply(list, force)
+end
+
+------------------------------------------------------------------ packs without any data: look around
+
+--[[ Every 5-man, and every raid mob no saved pack knows (new spawns, new raids): the pack is read off the
+	world. Out of combat: the hostile mobs standing close together around the one you point at. In combat:
+	whatever is fighting near it. Healers get skull first, then casters, then the toughest; bosses last. ]]
+local GAP, REACH, FIGHT = 12, 25, 40   -- yards: mob to mob, first mob to last, and in a fight
+M.HEALERS = { "priest", "heal", "mender", "medic", "shaman", "acolyte", "druid", "mystic", "oracle", "cleric", "doctor", "surgeon" }
+
+-- yards between two mobs by their positions (x, y, z in either DLL's order: the distance is the same)
+local function pos(guid)
+	if not UnitPosition then return end
+	local ok, x, y, z = pcall(UnitPosition, guid)
+	if ok and type(x) == "number" and type(y) == "number" then return { x, y, type(z) == "number" and z or 0 } end
+end
+local function yards(a, b)
+	local x, y, z = a[1] - b[1], a[2] - b[2], a[3] - b[3]
+	return math.sqrt(x * x + y * y + z * z)
+end
+
+-- a living enemy worth a mark: not a critter, totem or anybody's pet
+local function markable(guid)
+	if not isMob(guid) or not UnitExists(guid) or UnitIsDead(guid) then return end
+	if not UnitCanAttack("player", guid) or UnitPlayerControlled(guid) then return end
+	local typ = UnitCreatureType(guid)
+	return typ ~= "Critter" and typ ~= "Totem" and not sfind(UnitName(guid) or "", "Totem")
+end
+
+-- every mob guid known to be around: seen this session, with a nameplate, or somebody's target
+local function around()
+	local set = {}
+	for g in pairs(M.seen) do set[g] = true end
+	if C_NamePlate and C_NamePlate.GetNamePlateGUIDs then   -- (ClassicAPI; after a /reload nothing is "seen" yet)
+		local ok, t = pcall(C_NamePlate.GetNamePlateGUIDs)
+		if ok and type(t) == "table" then
+			for _, g in pairs(t) do if type(g) == "string" then set[g] = true end end
+		end
+	end
+	local function add(unit) local g = unitGuid(unit) if g then set[g] = true end end
+	add("target") add("mouseover")
+	for i = 1, GetNumPartyMembers() do add("party" .. i .. "target") end
+	for i = 1, GetNumRaidMembers() do add("raid" .. i .. "target") end
+	return set
+end
+
+local function rank(guid)
+	local name = UnitName(guid) or ""
+	if UnitClassification(guid) == "worldboss" or (W.Data and W.Data.DUNGEON_BOSS and W.Data.DUNGEON_BOSS[name]) then return 5 end
+	local mana = UnitPowerType(guid) == 0 and (UnitManaMax(guid) or 0) > 0
+	if mana then
+		local low = slower(name)
+		for i = 1, getn(M.HEALERS) do if sfind(low, M.HEALERS[i], 1, true) then return 1 end end
+		return 2
+	end
+	return UnitClassification(guid) == "normal" and 4 or 3
+end
+
+-- the mobs that belong to this one right now, most important first
+function M:PackAround(seed)
+	if not markable(seed) then return {} end
+	local at = pos(seed)
+	local fight = UnitAffectingCombat(seed) and true or false
+	local neutral = UnitReaction(seed, "player") == 4
+	local near = {}
+	if at then
+		for g in pairs(around()) do
+			if g ~= seed and markable(g) and (UnitAffectingCombat(g) and true or false) == fight
+				and (neutral or UnitReaction(g, "player") ~= 4) then
+				local p = pos(g)
+				local d = p and yards(at, p)
+				if d and d <= (fight and FIGHT or REACH) then tinsert(near, { g = g, p = p, d = d }) end
+			end
+		end
+	end
+	local out = { { g = seed, p = at, d = 0 } }
+	if fight then
+		for i = 1, getn(near) do tinsert(out, near[i]) end
+	else
+		-- from mob to mob, no step wider than GAP
+		local i = 1
+		while out[i] do
+			for j = getn(near), 1, -1 do
+				if yards(out[i].p, near[j].p) <= GAP then tinsert(out, table.remove(near, j)) end
+			end
+			i = i + 1
+		end
+	end
+	-- eight icons: the eight closest to the one you point at
+	tsort(out, function(a, b) if a.d ~= b.d then return a.d < b.d end return a.g < b.g end)
+	while getn(out) > 8 do table.remove(out) end
+	for i = 1, getn(out) do
+		out[i].r, out[i].hp = rank(out[i].g), UnitHealthMax(out[i].g) or 0
+	end
+	tsort(out, function(a, b)
+		if a.r ~= b.r then return a.r < b.r end
+		if a.hp ~= b.hp then return a.hp > b.hp end
+		return a.g < b.g
+	end)
+	for i = 1, getn(out) do out[i].want = 9 end   -- the next free icon, in this order
+	return out
+end
+
+-- mark the pack of this mob: the saved one, else the mobs around it
+-- returns the pack's name ("" when it was found by looking around) and how many are marked
+function M:MarkMob(guid, force)
+	local zone = GetRealZoneText()
+	local name, pack, inZone = M:Find(zone, guid)
+	if pack then
+		M.last[inZone] = name
+		return name, M:MarkPack(pack, force)
+	end
+	if db().opts.around == false then return end
+	if not force then
+		-- the mouse marks by looking around only inside dungeons and raids; a key does it anywhere
+		local inInst, typ = IsInInstance()
+		if not inInst or (typ ~= "party" and typ ~= "raid") then return end
+	end
+	local list = M:PackAround(guid)
+	if getn(list) == 0 then return end
+	return "", M:Apply(list, force, not force)
 end
 
 -- mark the pack of the mob under the mouse, else of your target
+-- quiet: from the mouse; only the mob under it counts, and marks set by hand stay
 function M:MarkGroup(quiet)
-	if not W.env.superwow then W.Print("Auto marking needs SuperWoW.") return end
-	local guid = unitGuid("mouseover") or unitGuid("target")
+	if not W.env.superwow then
+		if not quiet then W.Print("Auto marking needs SuperWoW.") end
+		return
+	end
+	local guid = unitGuid("mouseover")
+	if not quiet and (not isMob(guid) or UnitIsDead(guid)) then guid = unitGuid("target") end
 	if not guid or UnitIsDead(guid) or not isMob(guid) then
 		if not quiet then W.Print("Mouse over or target a mob to mark its pack.") end
 		return
 	end
-	local zone = GetRealZoneText()
-	local name, pack = M:Find(zone, guid)
-	if not pack then
-		if not quiet then
-			W.Print((UnitName(guid) or "That mob") .. " isn't in a saved pack. Mark the pack yourself, then click |cffffd100Save marks as pack|r in /wdi marks.")
-		end
-		return
+	local name, n = M:MarkMob(guid, not quiet)
+	if not name and not quiet then
+		W.Print((UnitName(guid) or "That mob") .. " isn't in a saved pack. Mark the pack yourself, then click |cffffd100Save marks as pack|r in /wdi marks.")
 	end
-	M:MarkPack(pack)
-	M.last[zone] = name
-	return name
+	return name, n
 end
 
--- the next pack along the route (built-in order, then yours)
+-- is any mob of this pack that gets a mark here and alive?
+local function packHere(pack)
+	for guid, mark in pairs(pack and pack.mobs or {}) do
+		if (tonumber(mark) or 0) > 0 and UnitExists(guid) and not UnitIsDead(guid) then return true end
+	end
+end
+
+-- the next pack along the route that's here (built-in order, then yours); without one,
+-- the closest pack nobody has marked yet
 function M:MarkNext()
+	if not W.env.superwow then W.Print("Auto marking needs SuperWoW.") return end
 	local zone = GetRealZoneText()
 	local names = M:PackNames(zone)
-	if getn(names) == 0 then W.Print("No packs saved for " .. zone .. ".") return end
-	local at = 0
-	for i = 1, getn(names) do
+	local total, at = getn(names), 0
+	for i = 1, total do
 		if names[i] == M.last[zone] then at = i end
 	end
-	local nxt = names[at + 1] or names[1]
-	local pack = M:Pack(zone, nxt)
-	local n = M:MarkPack(pack)
-	M.last[zone] = nxt
-	W.Print("Marking pack |cffffd100" .. nxt .. "|r (" .. (at + 1 > getn(names) and 1 or at + 1) .. " of " .. getn(names) .. ")"
-		.. (n == 0 and " |cff888888- none of it is in range|r" or ""))
+	for k = 1, total do
+		local i = math.mod(at + k - 1, total) + 1
+		local pack = M:Pack(zone, names[i])
+		if packHere(pack) then
+			M:MarkPack(pack, true)
+			M.last[zone] = names[i]
+			W.Print("Marking pack |cffffd100" .. names[i] .. "|r (" .. i .. " of " .. total .. ")")
+			return
+		end
+	end
+	local me, best, bestD = pos("player"), nil, 60
+	if me and db().opts.around ~= false then
+		for g in pairs(around()) do
+			if markable(g) and not UnitAffectingCombat(g) and not GetRaidTargetIndex(g) and UnitReaction(g, "player") ~= 4 then
+				local p = pos(g)
+				local d = p and yards(me, p)
+				if d and d < bestD then best, bestD = g, d end
+			end
+		end
+	end
+	if best then
+		M:MarkMob(best, true)
+		W.Print("Marking the closest pack: |cffffd100" .. (UnitName(best) or "?") .. "|r")
+	else
+		W.Print("No pack to mark nearby.")
+	end
 end
 
 function M:ClearMarks()
+	for g in pairs(pending) do pending[g] = nil end
 	for i = 1, 8 do
 		if UnitExists("mark" .. i) then M:Set("mark" .. i, 0) end
 	end
@@ -345,7 +625,7 @@ end
 
 function M:NextMark(guid, reverse)
 	local i = M:FreeMark(reverse)
-	if i then M:Set(guid, i) end
+	if i then M:SetSure(guid, i) end
 	return i
 end
 
@@ -800,14 +1080,36 @@ local eggMarks = {}
 local woken = {}       -- gargoyles already pulled
 local houndWait = 0    -- seconds until we may re-skull a hound
 
+-- the client asks the server for a mob's name the first time it meets its kind: until that's back it's "Unknown"
+local function known(name) return name and name ~= "" and name ~= "Unknown" and name ~= UNKNOWNOBJECT end
+local unnamed = {}   -- guid -> how often its name was looked at again
+
+-- remember a mob that's around; past 3000 the ones that are gone are dropped
+local function note(guid, name)
+	if M.seen[guid] then
+		if known(name) then M.seen[guid] = name end
+		return
+	end
+	if M.nseen >= 3000 then
+		M.nseen = 0
+		for g in pairs(M.seen) do
+			if UnitExists(g) then M.nseen = M.nseen + 1 else M.seen[g] = nil end
+		end
+		if M.nseen >= 3000 then M.seen, M.nseen = {}, 0 end
+	end
+	M.seen[guid] = name or "Unknown"
+	M.nseen = M.nseen + 1
+end
+
 -- a mob's model loaded (it's now in range): the smart-mark trigger
 function M:OnModel(guid)
 	if not isMob(guid) or not M:Active() then return end
 	local name = UnitName(guid)
-	if name and not M.seen[guid] then
-		M.seen[guid] = name
-		M.nseen = M.nseen + 1
-		if M.nseen > 3000 then M.seen, M.nseen = {}, 0 end
+	note(guid, name)
+	-- no name yet: looked at again every half second (a smart mark by name would miss it for good)
+	if not known(name) and not M.byId[npcHex(guid)] then
+		unnamed[guid] = unnamed[guid] or 0
+		return
 	end
 	if not db().opts.smart then return end
 	local zone = M.zone
@@ -952,9 +1254,21 @@ W:Every(0.25, function()
 	if M.checkWatch then pollWatch(0.25) end
 end)
 
+W:Every(0.5, function()
+	for g, n in pairs(unnamed) do
+		if not UnitExists(g) or n >= 20 then
+			unnamed[g] = nil
+		elseif known(UnitName(g)) then
+			unnamed[g] = nil
+			M:OnModel(g)
+		else
+			unnamed[g] = n + 1
+		end
+	end
+end)
+
 -- after combat: forget this fight's half-finished queues
 local function clearTemps()
-	M.mine = {}
 	for i = 1, getn(M.RULES) do
 		local r = M.RULES[i]
 		if r.kind == "spawn" then
@@ -987,13 +1301,24 @@ end
 W:On("UPDATE_MOUSEOVER_UNIT", function()
 	if not M:Active() then return end
 	local guid = unitGuid("mouseover")
-	if isMob(guid) and not M.seen[guid] then
-		M.seen[guid] = UnitName("mouseover")
-		M.nseen = M.nseen + 1
-	end
-	if db().opts.mouseover and M.MouseModDown() then
-		M:MarkGroup(true)
-	end
+	if isMob(guid) then note(guid, UnitName("mouseover")) end
+	M:HoverMark(guid)
+end)
+
+-- Mouseover marking: the keys down with the mouse over a mob, whichever came first. (It used to look only at
+-- the moment the mouse moved onto a mob: keys pressed a moment later did nothing.) Once per mob while the keys
+-- stay down; three more looks for the rest of a pack that was still loading or had its icons in a fight.
+local hover = { tries = 0, at = 0 }
+function M:HoverMark(guid)
+	if not db().opts.mouseover or not M.MouseModDown() then hover.guid = nil return end
+	if not isMob(guid) or UnitIsDead(guid) then return end
+	if hover.guid ~= guid then hover.guid, hover.tries, hover.at = guid, 0, 0 end
+	if hover.tries >= 4 or GetTime() < hover.at then return end
+	hover.tries, hover.at = hover.tries + 1, GetTime() + 0.6
+	M:MarkGroup(true)
+end
+W:Every(0.1, function()
+	if M:Active() and (hover.guid or db().opts.mouseover) then M:HoverMark(unitGuid("mouseover")) end
 end)
 
 -- the keys you hold to mark the pack under your mouse (Auto Marker tab > Keys)
@@ -1028,6 +1353,15 @@ local function onZone()
 end
 
 W:On("ZONE_CHANGED_NEW_AREA", onZone)
+-- the zone name can come late after a loading screen, without another event: smart marks then worked with
+-- the old zone's rules. When it changes, the mobs that are already here get their turn.
+W:Every(1, function()
+	if not M:Active() or GetRealZoneText() == M.zone then return end
+	onZone()
+	for g in pairs(M.seen) do
+		if UnitExists(g) and not UnitIsDead(g) then M:OnModel(g) end
+	end
+end)
 W:On("PLAYER_REGEN_ENABLED", clearTemps)
 
 -- another WhoDidIt marker just skulled a hound: let theirs stand
@@ -1167,6 +1501,7 @@ function M:Help()
 	DEFAULT_CHAT_FRAME:AddMessage(c .. "/wdi marks save [name]|r - save the marked mobs as a pack,  " .. c .. "/wdi marks add <pack>|r - add your target to a pack")
 	DEFAULT_CHAT_FRAME:AddMessage(c .. "/wdi marks name <mob name>|r - mark every mob with that name nearby,  " .. c .. "/wdi marks type|r - every mob like your target")
 	DEFAULT_CHAT_FRAME:AddMessage(c .. "/wdi marks on|off|r - auto marking on / off,  " .. c .. "/wdi marks info|r - which pack your target is in")
+	DEFAULT_CHAT_FRAME:AddMessage(c .. "/wdi marks around on|off|r - also mark packs nobody saved, such as every 5-man: the mobs standing together")
 	DEFAULT_CHAT_FRAME:AddMessage("Keybinds: Esc > Key Bindings > WhoDidIt.  |cff888888(/am works too)|r")
 end
 
@@ -1212,6 +1547,10 @@ function M:Slash(rest)
 		else
 			W.Print((UnitName("target") or "?") .. " isn't in any pack.  |cff888888NPC " .. (npcHex(guid) or "?") .. ", " .. guid .. "|r")
 		end
+	elseif cmd == "around" then
+		db().opts.around = (arg == "on" or (arg ~= "off" and db().opts.around == false)) and true or false
+		W.Print(db().opts.around and "Packs without saved marks: |cff33ff33marked by looking around|r (every dungeon)."
+			or "Packs without saved marks: |cffff5555left alone|r.")
 	elseif cmd == "on" or cmd == "off" or cmd == "enabled" then
 		if cmd == "enabled" then db().opts.enabled = not db().opts.enabled else db().opts.enabled = (cmd == "on") end
 		W.Print("Auto marking: " .. (db().opts.enabled and "|cff33ff33on|r" or "|cffff5555off|r"))
