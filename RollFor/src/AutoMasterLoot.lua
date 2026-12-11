@@ -27,7 +27,8 @@ function M.new( config, boss_list, player_info )
     local auto_target = tonumber(arg1 ) and tonumber( arg1 ) ~= math.floor( arg1 )
 
     if is_a_boss and not auto_target and not m.is_master_loot() and player_info.is_leader() then
-      m.api.SetLootMethod( "master", player_info.get_name() )
+      -- always pass the threshold: left out, the 1.12 client sends 2 (green) and resets the leader's choice
+      m.api.SetLootMethod( "master", player_info.get_name(), m.api.GetLootThreshold() )
     end
   end
 
