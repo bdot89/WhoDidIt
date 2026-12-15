@@ -4915,9 +4915,21 @@ function UI:MarkKeyRows()
 			  click = function() UI.CaptureKey(b, label) end }))
 	end
 	head(rows, "Mouseover marking")
-	tinsert(rows, row("Hold this and move the mouse over a mob to mark its whole pack", "|cffffffff" .. W.L(W.Marks.MouseModLabel()) .. "|r  |cffffd100" .. W.L("next") .. "|r",
-		{ tipTitle = "Mouseover marking", tip = { "Click to switch: Shift + Ctrl (or Alt), Ctrl, Alt, Ctrl + Alt.", "Mouseover marking itself is switched on and off bottom left." },
-		  click = function() W.Marks.NextMouseMod(); UI:Refresh() end }))
+	tinsert(rows, row("Hold exactly this and move the mouse over a mob to mark its whole pack", "|cffffffff" .. W.L(W.Marks.MouseModLabel()) .. "|r",
+		{ tipTitle = "Mouseover marking", tip = { "Build it from the rows below: any of Shift, Ctrl and Alt, plus a mouse button if you like.",
+		  "Only exactly this combo marks, so a spell on Ctrl + 1 won't set off a Ctrl + Alt marker.", "Mouseover marking itself is switched on and off bottom left." } }))
+	local K = W.Marks.MouseKeys()
+	local function on(v) return v and ("|cff33ff33" .. W.L("on") .. "|r") or ("|cff888888" .. W.L("off") .. "|r") end
+	for _, kk in ipairs({ { "shift", "Shift" }, { "ctrl", "Ctrl" }, { "alt", "Alt" } }) do
+		local key, label = kk[1], kk[2]
+		tinsert(rows, row("   " .. W.L(label), on(K[key]) .. "  |cffffd100" .. W.L("change") .. "|r",
+			{ tipTitle = label, tip = { "Click to add or take this key out of the combo." },
+			  click = function() W.Marks.ToggleMouseKey(key); UI:Refresh() end }))
+	end
+	tinsert(rows, row("   " .. W.L("Mouse button"), "|cffffffff" .. W.L(W.Marks.MOUSE_BUTTON_LABEL[K.button or ""] or "none") .. "|r  |cffffd100" .. W.L("next") .. "|r",
+		{ tipTitle = "Mouse button", tip = { "Click to switch: none, Middle, Mouse 4, Mouse 5, Right.",
+		  "With a button, you hold it too while the mouse is over the mob - nothing marks by accident when you cast." },
+		  click = function() W.Marks.NextMouseButton(); UI:Refresh() end }))
 	tinsert(rows, row(C_DIM .. "A key that did something else before does this now; Esc > Key Bindings puts it back.|r"))
 	return rows
 end

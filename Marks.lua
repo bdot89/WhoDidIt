@@ -1329,22 +1329,51 @@ W:Every(0.1, function()
 end)
 
 -- the keys you hold to mark the pack under your mouse (Auto Marker tab > Keys)
-M.MOUSE_MODS = { "shiftctrl", "ctrl", "alt", "ctrlalt" }
-M.MOUSE_MOD_LABEL = { shiftctrl = "Shift + Ctrl (or Alt)", ctrl = "Ctrl", alt = "Alt", ctrlalt = "Ctrl + Alt" }
-function M.MouseModDown()
-	local m = db().opts.mouseMod or "shiftctrl"
-	if m == "ctrl" then return IsControlKeyDown() and true or false end
-	if m == "alt" then return IsAltKeyDown() and true or false end
-	if m == "ctrlalt" then return (IsControlKeyDown() and IsAltKeyDown()) and true or false end
-	return (IsShiftKeyDown() and (IsControlKeyDown() or IsAltKeyDown())) and true or false
-end
-function M.MouseModLabel() return M.MOUSE_MOD_LABEL[db().opts.mouseMod or "shiftctrl"] or "Shift + Ctrl" end
-function M.NextMouseMod()
-	local cur, list = db().opts.mouseMod or "shiftctrl", M.MOUSE_MODS
-	for i = 1, getn(list) do
-		if list[i] == cur then db().opts.mouseMod = list[i + 1] or list[1] return end
+-- (15 Dec 2026, Lobo: Ctrl / Alt + 1-5 casts kept marking packs) the player builds the combo: any of Shift, Ctrl,
+-- Alt plus an optional mouse button, held EXACTLY (an extra modifier means no), so a Ctrl+Alt marker never fires on Ctrl+1.
+-- opts.mouseKeys = { shift, ctrl, alt, button }. The old opts.mouseMod is read once to fill it.
+M.MOUSE_BUTTONS = { "", "MiddleButton", "Button4", "Button5", "RightButton" }
+M.MOUSE_BUTTON_LABEL = { [""] = "none", MiddleButton = "Middle", Button4 = "Mouse 4", Button5 = "Mouse 5", RightButton = "Right" }
+local OLD_MODS = { shiftctrl = { shift = true, ctrl = true }, ctrl = { ctrl = true }, alt = { alt = true }, ctrlalt = { ctrl = true, alt = true } }
+function M.MouseKeys()
+	local o = db().opts
+	if type(o.mouseKeys) ~= "table" then
+		local old = OLD_MODS[o.mouseMod or "shiftctrl"] or OLD_MODS.shiftctrl
+		o.mouseKeys = { shift = old.shift, ctrl = old.ctrl, alt = old.alt, button = "" }
 	end
-	db().opts.mouseMod = list[1]
+	return o.mouseKeys
+end
+function M.MouseModDown()
+	local k = M.MouseKeys()
+	if (IsShiftKeyDown() and true or false) ~= (k.shift and true or false) then return false end
+	if (IsControlKeyDown() and true or false) ~= (k.ctrl and true or false) then return false end
+	if (IsAltKeyDown() and true or false) ~= (k.alt and true or false) then return false end
+	if k.button and k.button ~= "" then
+		return (IsMouseButtonDown and IsMouseButtonDown(k.button)) and true or false
+	end
+	return true
+end
+function M.MouseModLabel()
+	local k, parts = M.MouseKeys(), {}
+	if k.shift then tinsert(parts, "Shift") end
+	if k.ctrl then tinsert(parts, "Ctrl") end
+	if k.alt then tinsert(parts, "Alt") end
+	if k.button and k.button ~= "" then tinsert(parts, M.MOUSE_BUTTON_LABEL[k.button] or k.button) end
+	return table.concat(parts, " + ")
+end
+-- flip one key; at least one key or the button always stays (holding nothing must never mark)
+function M.ToggleMouseKey(which)
+	local k = M.MouseKeys()
+	k[which] = not k[which]
+	if not (k.shift or k.ctrl or k.alt or (k.button and k.button ~= "")) then k[which] = true end
+end
+function M.NextMouseButton()
+	local k, list = M.MouseKeys(), M.MOUSE_BUTTONS
+	local cur = k.button or ""
+	for i = 1, getn(list) do
+		if list[i] == cur then k.button = list[i + 1] or list[1] break end
+	end
+	if not (k.shift or k.ctrl or k.alt or k.button ~= "") then k.button = list[2] end
 end
 
 local function onZone()
