@@ -36,6 +36,13 @@ local floor = math.floor
 M.NAMES  = { "Star", "Circle", "Diamond", "Triangle", "Moon", "Square", "Cross", "Skull" }
 M.COLORS = { "|cffffff33", "|cffff9933", "|cffdd66ff", "|cff33ff33", "|cffb8cce0", "|cff3399ff", "|cffff4444", "|cffffffff" }
 M.ICONS  = "Interface\\TargetingFrame\\UI-RaidTargetingIcons"
+-- the mark picture: pfUI's chosen mark art when pfUI is loaded, else the game's
+function M.Sheet()
+	local A = pfUI and pfUI.art
+	local s = A and A.MarkSheet and A.MarkSheet()
+	if not s and pfUI and pfUI.media then s = pfUI.media["img:raidicons"] end
+	return s or M.ICONS
+end
 M.SYNC   = "WDIMark"
 
 -- the 4x4 icon sheet: mark 1..8 -> texture coordinates
@@ -805,7 +812,7 @@ function M:PickMark(current, fn, removeFn, who)
 			if mark > 0 then
 				local t = b:CreateTexture(nil, "ARTWORK")
 				t:SetAllPoints(b)
-				t:SetTexture(M.ICONS)
+				t:SetTexture(M.Sheet())
 				t:SetTexCoord(M.IconCoords(mark))
 			else
 				local fs = b:CreateFontString(nil, "OVERLAY", W.FontT("GameFontHighlightSmall"))

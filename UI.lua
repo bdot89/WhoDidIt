@@ -400,7 +400,7 @@ local function CreateList(parent, nrows, rowh, width)
 					local tex = b.ic[j]
 					if not tex then
 						tex = b:CreateTexture(nil, "OVERLAY")
-						tex:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcons")
+						tex:SetTexture(W.Marks and W.Marks.Sheet and W.Marks.Sheet() or "Interface\\TargetingFrame\\UI-RaidTargetingIcons")
 						tex:SetWidth(14)
 						tex:SetHeight(14)
 						b.ic[j] = tex
