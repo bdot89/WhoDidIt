@@ -84,6 +84,8 @@ World of Warcraft client 1.12.1 (TurtleWoW / OctoWoW), Lua 5.0, with SuperWoW an
 - 0.7.0 replaces the global SendAddonMessage (scan/pull.lua, pass-through, pcall-guarded: every WhoDidIt send goes
   through it) and its Addons tab sends BigWigs / TWT / Rinse queries to the raid and SWOW_Q to GUILD (tab open, at
   most every 30 s, never in combat). Reviewed 15 Oct 2026: no loader wrap needed.
+- 0.8.2 (18 Dec 2026, 5c7e4ae) adds one more hidden query to that check, ADDONCHECK "Q1:<id>:<folders>" to the raid / party, under
+  the same limits; shootyepgp builds with the responder answer it. No new files, no new chat. Reviewed: no loader wrap needed.
 - Event handlers run through pcall. Errors are printed once and kept for bug reports
   (/wdi errors).
 - Blame needs evidence. When the data is ambiguous, show it as information with 0 points.

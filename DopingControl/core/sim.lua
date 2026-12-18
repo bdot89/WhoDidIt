@@ -534,6 +534,18 @@ local function simAddons(i)
     else
         m.RINSE = { text = "3.0" }
     end
+    -- RABuffs: passive; false = "not seen" (grey), nil = too early
+    if math.mod(i, 6) == 1 then
+        m.RABUFFS = false
+    elseif math.mod(i, 7) == 2 then
+        m.RABUFFS = nil
+    else
+        m.RABUFFS = { text = "yes", presenceOnly = true }
+    end
+    -- BCS: only druids can show it; the rest of the sim stays unknown
+    if math.mod(i, 4) == 1 then
+        m.BCS = { text = "yes", presenceOnly = true }
+    end
     return m
 end
 

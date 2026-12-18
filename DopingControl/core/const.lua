@@ -98,11 +98,30 @@ DC.SLOTS_ADDONS = {
       limits = "Guild members running shootyepgp only. The SuperWoW DLL"
           .. " itself cannot be detected." },
     { id = "RINSE",   label = "RIN", sub = "dispel",   full = "Rinse", kind = "addon",
-      how = "Asks the group with the UpsiRinse version query; it answers"
-          .. " with its version.",
+      how = "Asks the group with the UpsiRinse version query and the"
+          .. " shootyepgp addon check. A shootyepgp answer is certain:"
+          .. " UpsiRinse or Rinse loaded = present, both disabled or"
+          .. " absent = missing.",
       limits = "Only dispellers (Druid, Priest, Paladin, Shaman, Mage) are"
-          .. " checked, and only the UpsiRinse fork answers - the original"
-          .. " Rinse does not." },
+          .. " checked for a miss. Without a shootyepgp answer only the"
+          .. " UpsiRinse fork replies - the original Rinse does not." },
+    { id = "RABUFFS", label = "RAB", sub = "buffs",   full = "RABuffs", kind = "addon",
+      how = "Asks every shootyepgp client (addon check) whether RABuffs is"
+          .. " loaded, disabled or not installed - that answer is certain."
+          .. " Also passive: RABuffs clients in a raid broadcast buff data"
+          .. " every 30 s, and any such message proves the addon.",
+      limits = "Players without a current shootyepgp (or outside your"
+          .. " guild) do not answer. Then silence is weak evidence only:"
+          .. " members without mana and tracked timed buffs send nothing,"
+          .. " so 'not seen' (grey) appears after 70 s in the raid and"
+          .. " never means a confirmed miss." },
+    { id = "BCS",     label = "BCS", sub = "stats",    full = "BetterCharacterStats", kind = "addon",
+      how = "Asks every shootyepgp client (addon check) whether"
+          .. " BetterCharacterStats is loaded, disabled or not installed -"
+          .. " that answer is certain, with its version. Also passive: a"
+          .. " druid's Tree of Life message on PARTY proves the addon.",
+      limits = "Players without a current shootyepgp (or outside your"
+          .. " guild) do not answer; they stay unknown, never missing." },
 }
 
 -- ------------------------------------------------------------------

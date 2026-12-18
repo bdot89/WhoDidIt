@@ -684,14 +684,15 @@ DopingControl itself is built into WhoDidIt, exactly as its author made it. Clic
 - **Resistances**: each player's fire / nature / frost / shadow / arcane total, rebuilt from their gear.
 - **Hit**: melee, ranged and spell hit against the cap, with every source on its own line.
 - **Equipment**: every slot, with missing enchants marked and the enchant named in the tooltip.
-- **Addons**: who in the raid runs BigWigs, Threat Meter, EPGP, SuperWoW and Rinse, with versions (newest in green).
+- **Addons**: who in the raid runs BigWigs, Threat Meter, EPGP, SuperWoW, Rinse, RABuffs and BetterCharacterStats, with versions
+  (newest in green). RABuffs and BetterCharacterStats are only certain for raiders whose shootyepgp answers the addon check.
   Opening the tab asks their addons (hidden addon messages to the raid, and to the guild for EPGP / SuperWoW; at most
   every 30 seconds, never in combat).
 - **Options**: what each role and class is expected to have, a whisper / report button and a minimap button.
 
 It also checks the raid by itself on a ready check and when someone starts a BigWigs pull timer (only you see it).
 A player it can't read is shown as unknown, never as missing. DopingControl ships with WhoDidIt
-(`WhoDidIt\DopingControl\`, MIT licence, at the version the maintainer tested: 0.7.0). If you already have DopingControl
+(`WhoDidIt\DopingControl\`, MIT licence, at the version the maintainer picked: 0.8.2). If you already have DopingControl
 installed, WhoDidIt asks once whether to switch the separate copy off (No keeps it, with its own settings).
 
 Updating to 1.26.3: restart WoW fully once (DopingControl 0.7.0 has new files; `/reload` doesn't load new files).

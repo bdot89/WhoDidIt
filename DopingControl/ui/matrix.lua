@@ -965,6 +965,9 @@ function MX.AddonTooltipLines(sd, cvm, now)
             "fehlt" })
         table.insert(lines, { a.why or "no reply - addon missing, or an old"
             .. " version / fork that does not answer", "parchDim", 1 })
+    elseif st == "notseen" then
+        table.insert(lines, { "Not seen", "unbek" })
+        table.insert(lines, { a.why or "no message seen", "parchDim", 1 })
     elseif st == "na" then
         table.insert(lines, { "n/a", "parchDim" })
         table.insert(lines, { a.why or "not applicable", "parchDim", 1 })

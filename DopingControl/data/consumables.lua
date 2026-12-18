@@ -214,6 +214,25 @@ DC.CONSUMABLES = {
     -- AP
     ["Winterfall Firewater"]          = { slot = "AP", spellID = 17038, item = "Winterfall Firewater", icon = "inv_potion_92" },
     ["Juju Might"]                    = { slot = "AP", spellID = 16329, item = "Juju Might",           icon = "inv_misc_monsterscales_07" },
+    -- TurtleWoW custom (item 42014): +35 melee AP and size, 20 min -- the
+    -- Firewater twin. Spell 52792 and its icon read from the client's own
+    -- Spell.dbc / SpellIcon.dbc (patch-5.mpq) on 2026-12-18; it was missing
+    -- from this table (bug report 18.12.2026: AP column did not show it).
+    ["Blackroot Brew"]                = { slot = "AP", spellID = 52792, item = "Blackroot Brew",       icon = "inv_drink_33" },
+
+    -- CONCOCTIONS (TurtleWoW alchemy): one aura that carries the effects of
+    -- two elixirs, so it fills two columns -- `slot` (primary, item/icon)
+    -- plus `also`. Effects and aura icons read from the client's Spell.dbc /
+    -- SpellIcon.dbc (patch-5.mpq) on 2026-12-18:
+    --   Dreamwater       36934: +35 spell damage, +35 melee AP (20 min)  -> AP + DREAMT
+    --   Arcane Giant     36931: +35 spell damage, +25 Strength (60 min)  -> STR + GAE
+    --   Emerald Mongoose 36928: +25 Agility, +2% crit, +15 spell damage
+    --                    (60 min; 35998 = its +healing/spell-crit half)  -> AGI + SHARD
+    -- Whether a concoction also stacks with its single elixirs is NOT
+    -- verified; the columns only answer "is the effect present".
+    ["Concoction of the Dreamwater"]       = { slot = "AP",  also = { "DREAMT" }, spellID = 36934, item = "Concoction of the Dreamwater",       icon = "inv_green_pink_elixir_1" },
+    ["Concoction of the Arcane Giant"]     = { slot = "STR", also = { "GAE" },    spellID = 36931, item = "Concoction of the Arcane Giant",     icon = "inv_yellow_purple_elixir_2" },
+    ["Concoction of the Emerald Mongoose"] = { slot = "AGI", also = { "SHARD" },  spellID = 36928, item = "Concoction of the Emerald Mongoose", icon = "inv_blue_gold_elixir_2" },
 
     -- STR
     ["Juju Power"]                    = { slot = "STR", spellID = 16323, item = "Juju Power",            icon = "inv_misc_monsterscales_11" },
@@ -366,4 +385,25 @@ for name, def in pairs(DC.CONSUMABLES) do
     if def.spellID and def.spellID > 0 then
         DC.SPELL_TO_SLOT[def.spellID] = def.slot
     end
+end
+
+-- DC.FillsSlot(def, slotId): true when the entry fills that column --
+-- its primary `slot` or one of the extra `also` slots (concoctions).
+function DC.FillsSlot(def, slotId)
+    if not def then
+        return false
+    end
+    if def.slot == slotId then
+        return true
+    end
+    local also = def.also
+    if also then
+        local n = table.getn(also)
+        for i = 1, n do
+            if also[i] == slotId then
+                return true
+            end
+        end
+    end
+    return false
 end

@@ -498,7 +498,7 @@ end
 
 local function nameMapsToSlot(name, slotId)
     local c = DC.CONSUMABLES and DC.CONSUMABLES[name]
-    if c and c.slot == slotId then
+    if c and DC.FillsSlot(c, slotId) then
         return true
     end
     local b = DC.CLASSBUFFS and DC.CLASSBUFFS[name]
@@ -583,7 +583,8 @@ function M.classify(player, slotdef, expected, books)
     if kind == "addon" then
         -- ADDONS tab: the cell is the evaluated reply scan/addons.lua put
         -- on player.addons[slot] ({ status = ok | old | missing | na |
-        -- unknown, text, mark, ... }). Silence is NEVER missing on its own:
+        -- unknown | notseen, text, mark, ... }; "notseen" (RABuffs silence)
+        -- stays UNKNOWN here, never a confirmed miss). Silence is NEVER missing on its own:
         -- scan/addons.lua only says "missing" after a query window passed
         -- for a member who was in the group when the query went out, or
         -- when the addon is known absent (own row, SuperWoW answer "0").
@@ -853,8 +854,20 @@ function M.classify(player, slotdef, expected, books)
         local textures = auras.textures   -- optional store field, nil-safe
         local spellToSlot = DC.SPELL_TO_SLOT or {}
         -- ID pass: spell ID is the primary identity
+        local cons = DC.CONSUMABLES or {}
         for id in pairs(ids) do
-            if spellToSlot[id] == slotdef.id then
+            -- primary slot from the flat map; a concoction's extra
+            -- columns (`also`) come from its entry
+            local hit = (spellToSlot[id] == slotdef.id)
+            if not hit and idToName[id] then
+                -- only the entry's OWN spell id (a class buff can share
+                -- the name, e.g. priest Shadow Protection vs the potion)
+                local cdef = cons[idToName[id]]
+                if cdef and cdef.also and cdef.spellID == id then
+                    hit = DC.FillsSlot(cdef, slotdef.id)
+                end
+            end
+            if hit then
                 local nm = idToName[id]
                 if nm then
                     local icon = nil
@@ -885,7 +898,7 @@ function M.classify(player, slotdef, expected, books)
                     -- constant's comment for why).
                     local cdef = DC.CONSUMABLES and DC.CONSUMABLES[name]
                     local collide = DC.CONSUMABLE_CLASSBUFF_NAME_COLLISION
-                    if cdef and cdef.slot == slotdef.id
+                    if cdef and DC.FillsSlot(cdef, slotdef.id)
                        and collide and collide[name] then
                         return S.UNKNOWN,
                             "name-only, ambiguous with class buff: " .. name

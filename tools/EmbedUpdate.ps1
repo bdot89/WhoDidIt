@@ -91,7 +91,7 @@ $EmbedSpecs = @{
         Repo = "ShempError/DopingControl"; Ref = "branch"; Branch = "main"; SubDir = ""
         # moved to OctoWoW's git with 0.7.0; it only lets browsers through (see -FromZip)
         Web = "https://octowow.st/git/ShempError/DopingControl"; Manual = $true
-        Pin = "e6561d3bceed6567716b2425cf9c26a3e121e6ba"; PinLabel = "0.7.0"; PinDate = "2026-10-15"
+        Pin = "5c7e4aea825015081b63b7bc7ff46d743fcd67d1"; PinLabel = "0.8.2"; PinDate = "2026-12-18"
         VersionFn = "WDI_DopingVersion"; EqualsName = $true; Bindings = $false
         Begin = "# >>> DopingControl files (generated)"; End = "# <<< DopingControl files"
         # its .toc lists a developer-only file (dev\raiddump.lua) that isn't published
