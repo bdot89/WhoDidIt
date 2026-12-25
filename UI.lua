@@ -774,6 +774,177 @@ local function tooltip(b, titleText, lines, anchor)
 	b:SetScript("OnLeave", function() W.TT:Hide() end)
 end
 
+------------------------------------------------------------------ the coffee button
+
+-- Left of the X: the same icon (media\coffee.tga), place, words and link as in the maintainer's other
+-- add-ons (OctoBG, UpsiUI, DMorph): change them together. A click opens a small box with a short text and
+-- the link; nothing opens, prints or posts by itself. The game can't open a browser, so the link is copied
+-- (ClassicAPI's CopyToClipboard) or marked for Ctrl+C.
+UI.COFFEE = "https://buymeacoffee.com/bdot89"
+UI.COFFEE_ICON = "Interface\\AddOns\\WhoDidIt\\media\\coffee"
+-- When the maintainer is around most, in hours of UTC (winter; an hour earlier in summer), shown in the
+-- player's own clock. Worked out on this PC: nothing is asked or sent. The same hours in every add-on.
+UI.COFFEE_FROM, UI.COFFEE_TO = 20, 24
+-- the line about it, and true while it is that time now
+function UI.CoffeeActive()
+	local mon = tonumber(date("!%m") or "")
+	local _, _, h, m = string.find(date("%H:%M") or "", "^(%d+):(%d+)")
+	local _, _, uh, um = string.find(date("!%H:%M") or "", "^(%d+):(%d+)")
+	if not (h and uh and mon) then return W.L("Active and replying all day") end
+	local mine = h * 60 + m
+	local off = mine - (uh * 60 + um) - ((mon > 3 and mon < 11) and 60 or 0)
+	local from = math.mod(UI.COFFEE_FROM * 60 + off + 2880, 1440)
+	local to = math.mod(UI.COFFEE_TO * 60 + off + 2880, 1440)
+	local function clock(t) return string.format("%02d:%02d", floor(t / 60), math.mod(t, 60)) end
+	local on = math.mod(mine - from + 1440, 1440) < math.mod(to - from + 1440, 1440)
+	return W.LF("Active and replying all day, most of all %s - %s", clock(from), clock(to)), on
+end
+-- the maintainer's words for the mouse-over: { text, size, r, g, b, room above }
+-- (a function gives its own text, green while its second answer is true)
+UI.COFFEE_HOVER = {
+	{ "Support our projects!", 22, 1, 0.87, 0 },
+	{ "Support your future!", 18, 1, 1, 1 },
+	{ "Highly active!", 15, 0.55, 0.9, 0.55, 8 },
+	{ "Fast response to requests!", 15, 0.55, 0.9, 0.55 },
+	{ "Even faster bug fixing!", 15, 0.55, 0.9, 0.55 },
+	{ "About 530 hours of work on all my add-ons", 15, 1, 1, 1, 8 },
+	{ UI.CoffeeActive, 15, 1, 1, 1 },
+	{ "Look at our page for future projects!", 15, 1, 0.87, 0, 8 },
+	{ "WhoDidIt is free and stays free.", 12, 0.75, 0.77, 0.82, 8 },
+	{ "Click if you would like to support it.", 12, 0.75, 0.77, 0.82 },
+}
+do
+	local b = CreateFrame("Button", nil, f)
+	b:SetWidth(22)
+	b:SetHeight(22)
+	b:SetPoint("RIGHT", close, "LEFT", -6, 0)
+	b:SetFrameLevel(close:GetFrameLevel() + 1)
+	local t = b:CreateTexture(nil, "ARTWORK")
+	t:SetTexture(UI.COFFEE_ICON)
+	t:SetAllPoints(b)
+	local hl = b:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetTexture(UI.COFFEE_ICON)
+	hl:SetAllPoints(b)
+	hl:SetBlendMode("ADD")
+	hl:SetAlpha(0.35)
+	UI.coffeeBtn = b
+
+	-- the mouse over it: a big panel of its own (the game tooltip's fonts stay as they are)
+	local hover = CreateFrame("Frame", nil, f)
+	hover:SetFrameStrata("TOOLTIP")
+	hover:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", 0, -6)
+	UI.Flat(hover, { UI.COL.panel[1], UI.COL.panel[2], UI.COL.panel[3], 1 }, UI.COL.frameEdge)
+	hover:Hide()
+	UI.coffeeHover = hover
+	local big = hover:CreateTexture(nil, "ARTWORK")
+	big:SetTexture(UI.COFFEE_ICON)
+	big:SetWidth(56)
+	big:SetHeight(56)
+	big:SetPoint("TOPLEFT", hover, "TOPLEFT", 14, -14)
+	hover.lines = {}
+	for i = 1, getn(UI.COFFEE_HOVER) do hover.lines[i] = hover:CreateFontString(nil, "OVERLAY") end
+	-- laid out at every mouse-over: the hours change with the clock, the words and their font with the language
+	function UI.CoffeeHover()
+		local y, wide = -14, 0
+		for i = 1, getn(UI.COFFEE_HOVER) do
+			local l, fs = UI.COFFEE_HOVER[i], hover.lines[i]
+			local x = (i <= 2) and 82 or 14
+			local words, on = l[1], nil
+			if type(words) == "function" then words, on = words() else words = W.L(words) end
+			y = y - (l[6] or 0)
+			fs:SetFont(UI.FONT_BOLD, l[2], "")
+			if on then fs:SetTextColor(0.55, 0.9, 0.55) else fs:SetTextColor(l[3], l[4], l[5]) end
+			fs:SetShadowColor(0, 0, 0, 0.9)
+			fs:SetShadowOffset(1, -1)
+			fs:ClearAllPoints()
+			fs:SetPoint("TOPLEFT", hover, "TOPLEFT", x, y)
+			fs:SetText(words)
+			wide = math.max(wide, x + (fs:GetStringWidth() or 0))
+			y = y - l[2] - 7
+			if i == 2 and y > -76 then y = -76 end   -- below the icon
+		end
+		hover:SetWidth(math.max(330, wide + 14))
+		hover:SetHeight(8 - y)
+		hover:Show()
+	end
+	hover:SetScript("OnHide", function() this:Hide() end)   -- (closed with the window: not back with it)
+	b:SetScript("OnEnter", function() if not UI.coffeeBox:IsShown() then UI.CoffeeHover() end end)
+	b:SetScript("OnLeave", function() hover:Hide() end)
+
+	local box = CreateFrame("Frame", nil, f)
+	box:SetFrameStrata("FULLSCREEN_DIALOG")
+	box:SetWidth(440)
+	box:SetHeight(210)
+	box:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", 0, -6)
+	box:EnableMouse(true)
+	UI.Flat(box, { UI.COL.panel[1], UI.COL.panel[2], UI.COL.panel[3], 1 }, UI.COL.frameEdge)
+	box:Hide()
+	UI.coffeeBox = box
+	local icon = box:CreateTexture(nil, "ARTWORK")
+	icon:SetTexture(UI.COFFEE_ICON)
+	icon:SetWidth(40)
+	icon:SetHeight(40)
+	icon:SetPoint("TOPLEFT", box, "TOPLEFT", 12, -10)
+	local head = box:CreateFontString(nil, "OVERLAY", UI.F("GameFontNormalLarge"))
+	head:SetPoint("LEFT", icon, "RIGHT", 8, 0)
+	head:SetText("Enjoying WhoDidIt?")
+	local text = box:CreateFontString(nil, "OVERLAY", UI.F("GameFontHighlightSmall"))
+	text:SetPoint("TOPLEFT", box, "TOPLEFT", 14, -60)
+	text:SetWidth(412)
+	text:SetJustifyH("LEFT")
+	text:SetText("I make my add-ons in my free time, and they are free and will stay free. If they make your game better, a coffee helps me keep building and fixing them. Thank you for your support!")
+
+	local link = CreateFrame("EditBox", nil, box)
+	link:SetAutoFocus(false)
+	link:SetWidth(312)   -- the whole address has to fit: its start scrolled away at 220 px
+	link:SetHeight(24)
+	link:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 14, 34)
+	link:SetFontObject(UI.FO("GameFontHighlightSmall"))
+	link:SetTextInsets(6, 6, 0, 0)
+	UI.Flat(link, UI.COL.frame, UI.COL.btnEdge)
+	link:SetText(UI.COFFEE)
+	link:SetScript("OnTextChanged", function()   -- to copy from, not to type in
+		if this:GetText() ~= UI.COFFEE then
+			this:SetText(UI.COFFEE)
+			this:HighlightText()
+		end
+	end)
+	link:SetScript("OnEscapePressed", function() box:Hide() end)
+	box.link = link
+	local said = box:CreateFontString(nil, "OVERLAY", UI.F("GameFontDisableSmall"))
+	said:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 14, 12)
+	box.said = said
+	local copy = button(box, "Copy link", 92, 24)
+	copy:SetPoint("LEFT", link, "RIGHT", 8, 0)
+	copy:SetScript("OnClick", function()
+		local ok, n = false, nil
+		if CopyToClipboard then ok, n = pcall(CopyToClipboard, UI.COFFEE) end
+		link:SetFocus()
+		link:HighlightText()
+		said:SetText(W.L((ok and n and n ~= 0) and "Copied. Paste it in your browser with Ctrl+V."
+			or "Press Ctrl+C, then paste it in your browser."))
+	end)
+	box.copy = copy
+	box:SetScript("OnHide", function()
+		link:ClearFocus()
+		this:Hide()   -- closed together with the window: not open again with it
+	end)
+	b:SetScript("OnClick", function()
+		if box:IsShown() then box:Hide() return end
+		hover:Hide()
+		said:SetText(W.L("Copy the link and open it in your browser."))
+		-- (sized here: the language and its font are known by now)
+		head:SetFont(UI.FONT_BOLD, 20, "")
+		text:SetFont(UI.FONT, 14, "")
+		link:SetFont(UI.FONT, 13, "")
+		said:SetFont(UI.FONT, 13, "")
+		box:Show()
+		-- (a translation can need another line)
+		box:SetHeight(math.max(210, 60 + (text:GetHeight() or 0) + 74))
+		UI.Fit(copy)
+	end)
+end
+
 -- "Posts to: Raid" for the tooltips
 function UI.PostsTo() return W.LF("|cff888888Posts to: %s|r", W.Shout:ChannelLabel()) end
 
@@ -1380,14 +1551,14 @@ function UI.LayoutModes()
 		w = math.max(w, floor(UI.modeButtons[i].tw + 24))
 	end
 	local startX = PAD + 4 + title:GetStringWidth() + 4 + version:GetStringWidth() + 16
-	local room = WIDTH - 36 - startX - 12 - (n - 1) * 4
+	local room = WIDTH - 68 - startX - 12 - (n - 1) * 4
 	w = math.min(w, floor(room / n))
 	for i = 1, n do
 		local b = UI.modeButtons[i]
 		b:SetWidth(w)
 		b:ClearAllPoints()
 		if b.id == "fame" then
-			b:SetPoint("RIGHT", close, "LEFT", -2, 0)
+			b:SetPoint("RIGHT", UI.coffeeBtn, "LEFT", -6, 0)
 			-- Auto-loot sits right under Hall of Fame, lined up with it
 			amlBtn:ClearAllPoints()
 			amlBtn:SetPoint("TOPRIGHT", b, "BOTTOMRIGHT", 0, -4)
