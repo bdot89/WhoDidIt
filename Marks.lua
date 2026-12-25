@@ -97,6 +97,63 @@ end
 -- two sources, same format: WhoDidIt's own standard packs (DefaultPacks.lua,
 -- shipped with the addon) and AutoMarker's (Marks\packs.lua, downloaded by
 -- the sync helper when you run it). M.dataInfo is about AutoMarker's only.
+-- WhoDidIt's own kill order for packs of the shipped data: PackData.lua is generated from AutoMarker's
+-- list and never edited, so a mark that should be another one goes here (zone > pack > mob = mark)
+M.FIXES = {
+	["Molten Core"] = {   -- (guardians first; 19 Dec 2026)
+		shadowforge_left_1 = {
+			["0xF13000CBB7278CD2"] = 3,   -- Shadowforge Hierophant
+			["0xF13000CBB6278CD3"] = 8,   -- Shadowforge Guardian
+			["0xF13000CBB8278CD4"] = 7,   -- Shadowforge Blazeweaver
+			["0xF13000CBB8278CD5"] = 6,   -- Shadowforge Blazeweaver
+		},
+		shadowforge_left_2 = {
+			["0xF13000CBB6278CDD"] = 7,   -- Shadowforge Guardian
+			["0xF13000CBB6278CDE"] = 8,   -- Shadowforge Guardian
+		},
+		shadowforge_left_3 = {
+			["0xF13000CBB8278CDA"] = 7,   -- Shadowforge Blazeweaver
+			["0xF13000CBB8278CDB"] = 8,   -- Shadowforge Blazeweaver
+			["0xF13000CBB8278CDC"] = 6,   -- Shadowforge Blazeweaver
+		},
+		shadowforge_left_4 = {
+			["0xF13000CBB7278CDF"] = 7,   -- Shadowforge Hierophant
+			["0xF13000CBB6278CE0"] = 8,   -- Shadowforge Guardian
+		},
+		shadowforge_left_5 = {
+			["0xF13000CBB8278CC4"] = 5,   -- Shadowforge Blazeweaver
+			["0xF13000CBB6278CC1"] = 7,   -- Shadowforge Guardian
+			["0xF13000CBB8278CC3"] = 6,   -- Shadowforge Blazeweaver
+			["0xF13000CBB6278CC2"] = 8,   -- Shadowforge Guardian
+		},
+		shadowforge_right_1 = {
+			["0xF13000CBB6278CB8"] = 6,   -- Shadowforge Guardian
+			["0xF13000CBB8278CB7"] = 3,   -- Shadowforge Blazeweaver
+			["0xF13000CBB6278CB9"] = 7,   -- Shadowforge Guardian
+			["0xF13000CBB6278CB3"] = 8,   -- Shadowforge Guardian
+		},
+		shadowforge_right_2 = {
+			["0xF13000CBB6278CC6"] = 8,   -- Shadowforge Guardian
+			["0xF13000CBB6278CC5"] = 7,   -- Shadowforge Guardian
+		},
+		shadowforge_right_3 = {
+			["0xF13000CBB7278CE3"] = 8,   -- Shadowforge Hierophant
+			["0xF13000CBB7278CE2"] = 6,   -- Shadowforge Hierophant
+			["0xF13000CBB7278CE1"] = 7,   -- Shadowforge Hierophant
+		},
+		shadowforge_right_4 = {
+			["0xF13000CBB6278CCB"] = 7,   -- Shadowforge Guardian
+			["0xF13000CBB6278CCC"] = 8,   -- Shadowforge Guardian
+		},
+		shadowforge_right_5 = {
+			["0xF13000CBB6278CC0"] = 8,   -- Shadowforge Guardian
+			["0xF13000CBB6278CBF"] = 7,   -- Shadowforge Guardian
+			["0xF13000CBB7278CBD"] = 6,   -- Shadowforge Hierophant
+			["0xF13000CBB7278CBE"] = 5,   -- Shadowforge Hierophant
+		},
+	},
+}
+
 function M:LoadBuiltin()
 	M.builtin, M.order = {}, {}
 	M.dataInfo, M.stdInfo = nil, nil
@@ -127,6 +184,14 @@ function M:LoadBuiltin()
 	if type(data) == "table" and type(data.packs) == "table" then
 		M.dataInfo = { version = data.version, commit = data.commit, date = data.date, packs = getn(data.packs), mobs = 0 }
 		add(data, M.dataInfo)
+	end
+	for zone, packs in pairs(M.FIXES) do
+		for name, marks in pairs(packs) do
+			local pack = M.builtin[zone] and M.builtin[zone][name]
+			for guid, mark in pairs(marks) do
+				if pack and pack.mobs[guid] then pack.mobs[guid] = mark end
+			end
+		end
 	end
 	M:Changed()
 end

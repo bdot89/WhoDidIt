@@ -151,6 +151,18 @@ do
   M = load() zone = "Somewhere" local q = WDI_MARKDATA.packs[20]
   units[q[3][1]] = { name = "x", x = 0, y = 0 } check(M:Find(zone, q[3][1]) == q[2], "pack found under another zone's name")
 end
+-- 3b. WhoDidIt's own marks over the shipped data (M.FIXES): every one lands, each icon once per pack
+if not os.getenv("MARKS_FILE") then
+  local M, n = load(), 0
+  for z, packs in pairs(M.FIXES) do for name, marks in pairs(packs) do
+    local icons = {}
+    for g, m in pairs(M.builtin[z][name].mobs) do
+      check(marks[g] == m and not icons[m], "fix " .. name .. " " .. g) icons[m] = true n = n + 1
+    end
+    for g in pairs(marks) do check(M.builtin[z][name].mobs[g], "fix for a mob not in " .. name) end
+  end end
+  print("own marks over the data: " .. n)
+end
 -- 4. looking around against the real packs: LEARNED_FILE has positions noted in game (marks.learned)
 if os.getenv("LEARNED_FILE") then
   dofile(os.getenv("LEARNED_FILE"))
