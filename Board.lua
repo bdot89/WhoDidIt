@@ -1422,7 +1422,13 @@ end
 -- join the channel and keep it out of every chat window
 function B:Join()
 	if not WhoDidItDB.opts.shareBoard then return end
-	if not chanId() then JoinChannelByName(CHANNEL) end
+	if not chanId() then
+		-- (26 Dec 2026) all ten channels taken: the game only answers "You can only be in 10 channels at a time"
+		local full = true
+		for i = 1, 10 do if (GetChannelName(i) or 0) == 0 then full = false break end end
+		if full then return end
+		JoinChannelByName(CHANNEL)
+	end
 	for i = 1, NUM_CHAT_WINDOWS or 7 do
 		local cf = getglobal("ChatFrame" .. i)
 		if cf and ChatFrame_RemoveChannel then
@@ -2243,6 +2249,7 @@ end)
 -- and from then on keeps 0.4 seconds more between messages (saved, up to 4).
 -- That red warning is hidden when it's about WhoDidIt's own message.
 local lastChan, pauseUntil, lastThrottle, lastJoin = -100, 0, -100, -100
+local joinTries = 0                   -- in a row without getting in: three, then only every ten minutes
 local lastMsg                         -- { msg, q, at }: the last message sent
 local function chanGap() return WhoDidItDB and WhoDidItDB.opts.chanGap or 1.6 end
 B.ChanGap = chanGap
@@ -2260,9 +2267,10 @@ W:Every(0.2, function()
 	end
 	local id = chanId()
 	if not id then
-		if now - lastJoin > 5 then lastJoin = now; B:Join() end
+		if now - lastJoin > (joinTries < 3 and 5 or 600) then lastJoin = now; joinTries = joinTries + 1; B:Join() end
 		return
 	end
+	joinTries = 0
 	local msg = tremove(q, 1)
 	lastChan = now
 	lastMsg = { msg = msg, q = q, at = now }
